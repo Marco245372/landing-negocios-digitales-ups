@@ -1,18 +1,16 @@
 from __future__ import annotations
 
 import hmac
-import json
 import os
 import re
 import secrets
+import smtplib
+import ssl
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from html import escape
 from typing import Any
-from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import Request, urlopen
 
-import msal
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -20,7 +18,6 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 PHONE_PATTERN = re.compile(r"^[+0-9() .-]{7,20}$")
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 NOTIFICATION_EMAIL = "ndigitalesuio@ups.edu.ec"
-OUTLOOK_SENDER = "ndigitalesuio@ups.edu.ec"
 SITUACIONES = (
     "Estoy en el colegio",
     "Ya me gradué",
@@ -100,7 +97,9 @@ def validate_registration(form: Any) -> tuple[dict[str, Any], list[str]]:
     return data, errors
 
 
-def build_email_payload(app: Flask, registration: dict[str, Any]) -> dict[str, Any]:
+def build_registration_email(
+    app: Flask, registration: dict[str, Any]
+) -> EmailMessage:
     subject_name = normalize_text(registration["nombre"], 100)
     fields = (
         ("Fecha UTC", registration["fecha_registro"]),
@@ -128,70 +127,35 @@ def build_email_payload(app: Flask, registration: dict[str, Any]) -> dict[str, A
         "<table style='border-collapse:collapse;font-family:Arial,sans-serif'>"
         f"{rows}</table></body></html>"
     )
-    return {
-        "message": {
-            "subject": (
-                f"{subject_name} completó el formulario de Negocios Digitales"
-            ),
-            "body": {"contentType": "HTML", "content": html_body},
-            "toRecipients": [
-                {
-                    "emailAddress": {
-                        "address": NOTIFICATION_EMAIL
-                    }
-                }
-            ],
-            "replyTo": [
-                {"emailAddress": {"address": registration["email"]}}
-            ],
-        },
-        "saveToSentItems": True,
-    }
+    plain_body = "Nuevo registro de Negocios Digitales\n\n" + "\n".join(
+        f"{label}: {value}" for label, value in fields
+    )
+
+    message = EmailMessage()
+    message["Subject"] = (
+        f"{subject_name} completó el formulario de Negocios Digitales"
+    )
+    message["From"] = app.config["GMAIL_USERNAME"]
+    message["To"] = NOTIFICATION_EMAIL
+    message["Reply-To"] = registration["email"]
+    message.set_content(plain_body)
+    message.add_alternative(html_body, subtype="html")
+    return message
 
 
 def send_registration_email(app: Flask, registration: dict[str, Any]) -> None:
-    client = app.extensions.get("outlook_msal_client")
-    if client is None:
-        client = msal.ConfidentialClientApplication(
-            app.config["OUTLOOK_CLIENT_ID"],
-            authority=(
-                "https://login.microsoftonline.com/"
-                + app.config["OUTLOOK_TENANT_ID"]
-            ),
-            client_credential=app.config["OUTLOOK_CLIENT_SECRET"],
+    message = build_registration_email(app, registration)
+    tls_context = ssl.create_default_context()
+    with smtplib.SMTP_SSL(
+        app.config["GMAIL_SMTP_HOST"],
+        app.config["GMAIL_SMTP_PORT"],
+        timeout=app.config["GMAIL_TIMEOUT"],
+        context=tls_context,
+    ) as smtp:
+        smtp.login(
+            app.config["GMAIL_USERNAME"], app.config["GMAIL_APP_PASSWORD"]
         )
-        app.extensions["outlook_msal_client"] = client
-
-    token_result = client.acquire_token_for_client(
-        scopes=["https://graph.microsoft.com/.default"]
-    )
-    access_token = token_result.get("access_token")
-    if not access_token:
-        raise RuntimeError("Microsoft no entregó un token para enviar el correo")
-
-    sender = quote(OUTLOOK_SENDER, safe="")
-    graph_url = f"https://graph.microsoft.com/v1.0/users/{sender}/sendMail"
-    graph_request = Request(
-        graph_url,
-        data=json.dumps(build_email_payload(app, registration)).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {access_token}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-    try:
-        with urlopen(graph_request, timeout=app.config["OUTLOOK_TIMEOUT"]) as response:
-            if response.status != 202:
-                raise RuntimeError(
-                    f"Microsoft Graph respondió con estado {response.status}"
-                )
-    except HTTPError as error:
-        raise RuntimeError(
-            f"Microsoft Graph rechazó el correo con estado {error.code}"
-        ) from error
-    except URLError as error:
-        raise RuntimeError("No fue posible conectar con Microsoft Graph") from error
+        smtp.send_message(message)
 
 
 def form_token() -> str:
@@ -221,10 +185,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         SECRET_KEY=secret_key or secrets.token_hex(32),
         MAX_CONTENT_LENGTH=32 * 1024,
         PUBLIC_BASE_URL=os.getenv("PUBLIC_BASE_URL", ""),
-        OUTLOOK_TENANT_ID=os.getenv("OUTLOOK_TENANT_ID", ""),
-        OUTLOOK_CLIENT_ID=os.getenv("OUTLOOK_CLIENT_ID", ""),
-        OUTLOOK_CLIENT_SECRET=os.getenv("OUTLOOK_CLIENT_SECRET", ""),
-        OUTLOOK_TIMEOUT=env_int("OUTLOOK_TIMEOUT", 20),
+        GMAIL_USERNAME=os.getenv("GMAIL_USERNAME", "").strip(),
+        GMAIL_APP_PASSWORD=os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", ""),
+        GMAIL_SMTP_HOST=os.getenv("GMAIL_SMTP_HOST", "smtp.gmail.com").strip(),
+        GMAIL_SMTP_PORT=env_int("GMAIL_SMTP_PORT", 465),
+        GMAIL_TIMEOUT=env_int("GMAIL_TIMEOUT", 20),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=env_bool("SESSION_COOKIE_SECURE", production),
@@ -235,9 +200,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     if production:
         required_settings = (
-            "OUTLOOK_TENANT_ID",
-            "OUTLOOK_CLIENT_ID",
-            "OUTLOOK_CLIENT_SECRET",
+            "GMAIL_USERNAME",
+            "GMAIL_APP_PASSWORD",
         )
         missing_settings = [
             name for name in required_settings if not app.config.get(name)
@@ -246,6 +210,12 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             raise RuntimeError(
                 "Faltan variables obligatorias de producción: "
                 + ", ".join(missing_settings)
+            )
+        if not EMAIL_PATTERN.fullmatch(app.config["GMAIL_USERNAME"]):
+            raise RuntimeError("GMAIL_USERNAME debe ser un correo válido")
+        if len(app.config["GMAIL_APP_PASSWORD"]) != 16:
+            raise RuntimeError(
+                "GMAIL_APP_PASSWORD debe ser una contraseña de aplicación de 16 caracteres"
             )
         if app.config["PUBLIC_BASE_URL"] and not str(
             app.config["PUBLIC_BASE_URL"]
@@ -339,7 +309,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         try:
             send_registration_email(app, registration)
         except Exception:
-            app.logger.exception("No se pudo enviar el formulario mediante Outlook")
+            app.logger.exception("No se pudo enviar el formulario mediante Gmail")
             canonical_url, social_image_url = public_urls(app)
             return (
                 render_template(

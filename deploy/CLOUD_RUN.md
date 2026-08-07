@@ -1,15 +1,15 @@
 # Despliegue en Google Cloud Run
 
-Cloud Run construye la imagen desde el `Dockerfile`, asigna la variable `PORT` y publica la landing mediante HTTPS. Los formularios no se almacenan en Cloud Run: se envían a `ndigitalesuio@ups.edu.ec` mediante Microsoft Graph.
+Cloud Run construye la imagen desde el `Dockerfile`, asigna `PORT` y publica la landing con HTTPS. Los formularios no se almacenan: Gmail los envía exclusivamente a `ndigitalesuio@ups.edu.ec`.
 
 ## Requisitos
 
 - Proyecto de Google Cloud con facturación habilitada.
 - Google Cloud CLI (`gcloud`) o Cloud Shell.
-- Aplicación de Microsoft Entra configurada con `Mail.Send` y consentimiento administrativo.
-- Tenant ID, Client ID y Client secret de Microsoft Entra.
+- Cuenta remitente de Gmail o Google Workspace con verificación en dos pasos.
+- Contraseña de aplicación de 16 caracteres para esa cuenta.
 
-No escribas el Client secret en GitHub, el `Dockerfile` ni un comando que quede guardado en el historial.
+No guardes la contraseña de aplicación en GitHub, el `Dockerfile`, `.env.example` ni el historial de comandos.
 
 ## 1. Preparar Google Cloud
 
@@ -34,41 +34,40 @@ gcloud iam service-accounts create "$SERVICE_ACCOUNT" \
 export SERVICE_ACCOUNT_EMAIL="${SERVICE_ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com"
 ```
 
-Si la cuenta de servicio ya existe, Google mostrará un aviso y puedes continuar.
+Si la cuenta de servicio ya existe, puedes continuar.
 
 ## 2. Guardar los secretos
 
-El Client secret se solicita de forma oculta. La clave de Flask se genera automáticamente:
+La contraseña de Gmail se solicita de forma oculta y la clave de Flask se genera automáticamente:
 
 ```bash
-read -rsp "Client secret de Microsoft Entra: " OUTLOOK_SECRET
+read -rsp "Contraseña de aplicación de Gmail (16 caracteres): " GMAIL_APP_PASSWORD
 echo
-printf '%s' "$OUTLOOK_SECRET" | \
-  gcloud secrets create outlook-client-secret --data-file=-
-unset OUTLOOK_SECRET
+GMAIL_APP_PASSWORD="${GMAIL_APP_PASSWORD// /}"
+printf '%s' "$GMAIL_APP_PASSWORD" | \
+  gcloud secrets create gmail-app-password --data-file=-
+unset GMAIL_APP_PASSWORD
 
 python3 -c 'import secrets; print(secrets.token_urlsafe(64))' | \
   gcloud secrets create flask-secret-key --data-file=-
 
-for SECRET in outlook-client-secret flask-secret-key; do
+for SECRET in gmail-app-password flask-secret-key; do
   gcloud secrets add-iam-policy-binding "$SECRET" \
     --member="serviceAccount:${SERVICE_ACCOUNT_EMAIL}" \
     --role="roles/secretmanager.secretAccessor"
 done
 ```
 
-Si un secreto ya existe, agrega una nueva versión con `gcloud secrets versions add NOMBRE --data-file=-` en lugar de volver a crearlo.
+Si un secreto ya existe, agrega una versión con `gcloud secrets versions add NOMBRE --data-file=-`.
 
 ## 3. Desplegar desde el repositorio
-
-Descarga el repositorio y entra en su carpeta:
 
 ```bash
 git clone https://github.com/Marco245372/landing-negocios-digitales-ups.git
 cd landing-negocios-digitales-ups
 ```
 
-Sustituye los dos identificadores de Microsoft Entra y despliega:
+Sustituye `TU_CORREO_GMAIL` por el remitente real:
 
 ```bash
 gcloud run deploy "$SERVICE" \
@@ -79,11 +78,11 @@ gcloud run deploy "$SERVICE" \
   --memory 512Mi \
   --concurrency 8 \
   --max-instances 5 \
-  --set-env-vars "APP_ENV=production,SESSION_COOKIE_SECURE=true,TRUST_PROXY=true,OUTLOOK_TENANT_ID=TU_TENANT_ID,OUTLOOK_CLIENT_ID=TU_CLIENT_ID" \
-  --set-secrets "OUTLOOK_CLIENT_SECRET=outlook-client-secret:latest,FLASK_SECRET_KEY=flask-secret-key:latest"
+  --set-env-vars "APP_ENV=production,SESSION_COOKIE_SECURE=true,TRUST_PROXY=true,GMAIL_USERNAME=TU_CORREO_GMAIL,GMAIL_SMTP_HOST=smtp.gmail.com,GMAIL_SMTP_PORT=465" \
+  --set-secrets "GMAIL_APP_PASSWORD=gmail-app-password:latest,FLASK_SECRET_KEY=flask-secret-key:latest"
 ```
 
-Cloud Build detectará el `Dockerfile`, construirá la imagen y Cloud Run mostrará la URL pública.
+El valor de `GMAIL_USERNAME` es siempre la cuenta que envía. El destinatario no se configura aquí porque permanece fijado en el código como `ndigitalesuio@ups.edu.ec`.
 
 ## 4. Guardar la URL canónica
 
@@ -100,4 +99,4 @@ curl --fail "${SERVICE_URL}/salud"
 echo "$SERVICE_URL"
 ```
 
-La respuesta de salud debe ser `{"status":"ok"}`. Después realiza un formulario controlado y comprueba la bandeja de entrada y **Elementos enviados** de `ndigitalesuio@ups.edu.ec`.
+La respuesta debe ser `{"status":"ok"}`. Finalmente, envía un formulario controlado y comprueba la entrada de `ndigitalesuio@ups.edu.ec` y la carpeta **Enviados** de Gmail.

@@ -25,15 +25,20 @@ if [[ ! "${DOMAIN}" =~ ^[A-Za-z0-9.-]+$ ]]; then
   exit 1
 fi
 
-echo "La aplicación de Microsoft Entra debe tener Mail.Send como permiso de aplicación y consentimiento del administrador."
-read -r -p "Tenant ID de Microsoft Entra: " OUTLOOK_TENANT_ID
-read -r -p "Client ID de la aplicación: " OUTLOOK_CLIENT_ID
-read -r -s -p "Client secret de la aplicación: " OUTLOOK_CLIENT_SECRET
+echo "Usa una cuenta remitente de Gmail o Google Workspace con verificación en dos pasos."
+read -r -p "Correo remitente de Gmail: " GMAIL_USERNAME
+read -r -s -p "Contraseña de aplicación de Gmail (16 caracteres): " GMAIL_APP_PASSWORD
 echo
+GMAIL_APP_PASSWORD="${GMAIL_APP_PASSWORD// /}"
 
-if [[ -z "${OUTLOOK_TENANT_ID}" || -z "${OUTLOOK_CLIENT_ID}" || -z "${OUTLOOK_CLIENT_SECRET}" ]]; then
-  echo "Tenant ID, Client ID y Client secret son obligatorios."
-  unset OUTLOOK_CLIENT_SECRET
+if [[ ! "${GMAIL_USERNAME}" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
+  echo "El correo remitente no es válido."
+  unset GMAIL_APP_PASSWORD
+  exit 1
+fi
+if [[ ${#GMAIL_APP_PASSWORD} -ne 16 ]]; then
+  echo "La contraseña de aplicación debe tener 16 caracteres."
+  unset GMAIL_APP_PASSWORD
   exit 1
 fi
 
@@ -53,14 +58,15 @@ FLASK_SECRET_KEY=${SECRET_KEY}
 PUBLIC_BASE_URL=https://${DOMAIN}/
 SESSION_COOKIE_SECURE=true
 TRUST_PROXY=true
-OUTLOOK_TENANT_ID=${OUTLOOK_TENANT_ID}
-OUTLOOK_CLIENT_ID=${OUTLOOK_CLIENT_ID}
-OUTLOOK_CLIENT_SECRET=${OUTLOOK_CLIENT_SECRET}
-OUTLOOK_TIMEOUT=20
+GMAIL_USERNAME=${GMAIL_USERNAME}
+GMAIL_APP_PASSWORD=${GMAIL_APP_PASSWORD}
+GMAIL_SMTP_HOST=smtp.gmail.com
+GMAIL_SMTP_PORT=465
+GMAIL_TIMEOUT=20
 EOF
 chown root:www-data "${ENV_FILE}"
 chmod 640 "${ENV_FILE}"
-unset OUTLOOK_CLIENT_SECRET SECRET_KEY
+unset GMAIL_APP_PASSWORD SECRET_KEY
 
 install -o root -g root -m 644 \
   "${PROJECT_DIR}/deploy/negocios-digitales.service.example" "${SERVICE_FILE}"
