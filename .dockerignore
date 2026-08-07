@@ -1,0 +1,13 @@
+.git
+.github
+.env
+.env.*
+.venv
+__pycache__
+*.py[cod]
+*.log
+*.sqlite*
+instance
+tests
+deploy
+README.md

@@ -17,3 +17,5 @@ Las credenciales de Microsoft Entra nunca deben subirse al repositorio. La VPS l
 ## Publicación
 
 Consulta [deploy/PASOS_VPS.md](deploy/PASOS_VPS.md) para configurar Microsoft Entra, Gunicorn, systemd, Nginx y HTTPS.
+
+Para Google Cloud Run, utiliza el `Dockerfile` incluido y sigue [deploy/CLOUD_RUN.md](deploy/CLOUD_RUN.md). Las credenciales se cargan desde Secret Manager y nunca se incorporan a la imagen.

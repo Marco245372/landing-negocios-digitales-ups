@@ -235,7 +235,6 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     if production:
         required_settings = (
-            "PUBLIC_BASE_URL",
             "OUTLOOK_TENANT_ID",
             "OUTLOOK_CLIENT_ID",
             "OUTLOOK_CLIENT_SECRET",
@@ -248,7 +247,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 "Faltan variables obligatorias de producción: "
                 + ", ".join(missing_settings)
             )
-        if not str(app.config["PUBLIC_BASE_URL"]).startswith("https://"):
+        if app.config["PUBLIC_BASE_URL"] and not str(
+            app.config["PUBLIC_BASE_URL"]
+        ).startswith("https://"):
             raise RuntimeError("PUBLIC_BASE_URL debe utilizar HTTPS en producción")
 
     if env_bool("TRUST_PROXY", False):

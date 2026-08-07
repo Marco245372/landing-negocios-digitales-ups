@@ -1,0 +1,13 @@
+.gcloudignore
+.git
+.gitignore
+.github
+.env
+.env.*
+.venv
+__pycache__
+*.py[cod]
+*.log
+*.sqlite*
+instance
+tests
