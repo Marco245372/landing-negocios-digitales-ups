@@ -20,7 +20,6 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 PHONE_PATTERN = re.compile(r"^[+0-9() .-]{7,20}$")
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 NOTIFICATION_EMAIL = "ndigitalesuio@ups.edu.ec"
-OUTLOOK_SENDER = "ndigitalesuio@ups.edu.ec"
 SITUACIONES = (
     "Estoy en el colegio",
     "Ya me gradué",
@@ -169,7 +168,7 @@ def send_registration_email(app: Flask, registration: dict[str, Any]) -> None:
     if not access_token:
         raise RuntimeError("Microsoft no entregó un token para enviar el correo")
 
-    sender = quote(OUTLOOK_SENDER, safe="")
+    sender = quote(app.config["OUTLOOK_SENDER"], safe="")
     graph_url = f"https://graph.microsoft.com/v1.0/users/{sender}/sendMail"
     graph_request = Request(
         graph_url,
@@ -224,6 +223,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         OUTLOOK_TENANT_ID=os.getenv("OUTLOOK_TENANT_ID", ""),
         OUTLOOK_CLIENT_ID=os.getenv("OUTLOOK_CLIENT_ID", ""),
         OUTLOOK_CLIENT_SECRET=os.getenv("OUTLOOK_CLIENT_SECRET", ""),
+        OUTLOOK_SENDER=os.getenv("OUTLOOK_SENDER", ""),
         OUTLOOK_TIMEOUT=env_int("OUTLOOK_TIMEOUT", 20),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
@@ -238,6 +238,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             "OUTLOOK_TENANT_ID",
             "OUTLOOK_CLIENT_ID",
             "OUTLOOK_CLIENT_SECRET",
+            "OUTLOOK_SENDER",
         )
         missing_settings = [
             name for name in required_settings if not app.config.get(name)

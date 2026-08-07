@@ -7,7 +7,7 @@ Cloud Run construye la imagen desde el `Dockerfile`, asigna la variable `PORT` y
 - Proyecto de Google Cloud con facturación habilitada.
 - Google Cloud CLI (`gcloud`) o Cloud Shell.
 - Aplicación de Microsoft Entra configurada con `Mail.Send` y consentimiento administrativo.
-- Tenant ID, Client ID y Client secret de Microsoft Entra.
+- Tenant ID, Client ID, Client secret y dirección del buzón remitente de Microsoft Entra.
 
 No escribas el Client secret en GitHub, el `Dockerfile` ni un comando que quede guardado en el historial.
 
@@ -79,7 +79,7 @@ gcloud run deploy "$SERVICE" \
   --memory 512Mi \
   --concurrency 8 \
   --max-instances 5 \
-  --set-env-vars "APP_ENV=production,SESSION_COOKIE_SECURE=true,TRUST_PROXY=true,OUTLOOK_TENANT_ID=TU_TENANT_ID,OUTLOOK_CLIENT_ID=TU_CLIENT_ID" \
+  --set-env-vars "APP_ENV=production,SESSION_COOKIE_SECURE=true,TRUST_PROXY=true,OUTLOOK_TENANT_ID=TU_TENANT_ID,OUTLOOK_CLIENT_ID=TU_CLIENT_ID,OUTLOOK_SENDER=TU_CORREO_REMITENTE" \
   --set-secrets "OUTLOOK_CLIENT_SECRET=outlook-client-secret:latest,FLASK_SECRET_KEY=flask-secret-key:latest"
 ```
 
@@ -100,4 +100,4 @@ curl --fail "${SERVICE_URL}/salud"
 echo "$SERVICE_URL"
 ```
 
-La respuesta de salud debe ser `{"status":"ok"}`. Después realiza un formulario controlado y comprueba la bandeja de entrada y **Elementos enviados** de `ndigitalesuio@ups.edu.ec`.
+La respuesta de salud debe ser `{"status":"ok"}`. Después realiza un formulario controlado: debe llegar a `ndigitalesuio@ups.edu.ec` y la copia debe aparecer en **Elementos enviados** del buzón configurado como `OUTLOOK_SENDER`.

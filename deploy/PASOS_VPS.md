@@ -2,7 +2,7 @@
 
 La aplicación pública utiliza `app.py`. Gunicorn la mantiene ejecutándose y systemd carga automáticamente las credenciales privadas desde `/etc/negocios-digitales.env`. Los visitantes nunca introducen credenciales del sistema.
 
-El formulario no utiliza una base de datos ni almacena registros en la VPS. Cada envío válido se entrega únicamente a `ndigitalesuio@ups.edu.ec` mediante Microsoft Graph y Outlook guarda la copia correspondiente en **Elementos enviados** del buzón remitente. Si Outlook no acepta el envío, la página conserva los valores en pantalla para que la persona pueda reintentarlo, pero no los guarda en el servidor.
+El formulario no utiliza una base de datos ni almacena registros en la VPS. Cada envío válido sale desde el buzón configurado en `OUTLOOK_SENDER` y se entrega únicamente a `ndigitalesuio@ups.edu.ec` mediante Microsoft Graph. Outlook guarda la copia correspondiente en **Elementos enviados** del remitente. Si Outlook no acepta el envío, la página conserva los valores en pantalla para que la persona pueda reintentarlo, pero no los guarda en el servidor.
 
 ## Configuración única en Microsoft 365
 
@@ -12,7 +12,7 @@ Un administrador de Microsoft 365 debe realizar una sola vez estos pasos:
 2. Agregar el permiso de **aplicación** `Mail.Send` de Microsoft Graph.
 3. Conceder el consentimiento de administrador para ese permiso.
 4. Crear un secreto de cliente y conservar su valor en un lugar seguro.
-5. Confirmar que el buzón `ndigitalesuio@ups.edu.ec` existe y puede enviar correo.
+5. Confirmar que el buzón remitente existe y que la aplicación puede enviar desde él. `ndigitalesuio@ups.edu.ec` se utiliza únicamente como destinatario.
 
 Se necesitarán el Tenant ID, Client ID y el valor del Client secret. El secreto se introduce directamente en la VPS; no debe enviarse por chat ni guardarse en el proyecto.
 

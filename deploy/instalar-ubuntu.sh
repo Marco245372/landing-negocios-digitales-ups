@@ -30,9 +30,15 @@ read -r -p "Tenant ID de Microsoft Entra: " OUTLOOK_TENANT_ID
 read -r -p "Client ID de la aplicación: " OUTLOOK_CLIENT_ID
 read -r -s -p "Client secret de la aplicación: " OUTLOOK_CLIENT_SECRET
 echo
+read -r -p "Correo de Outlook remitente: " OUTLOOK_SENDER
 
-if [[ -z "${OUTLOOK_TENANT_ID}" || -z "${OUTLOOK_CLIENT_ID}" || -z "${OUTLOOK_CLIENT_SECRET}" ]]; then
-  echo "Tenant ID, Client ID y Client secret son obligatorios."
+if [[ -z "${OUTLOOK_TENANT_ID}" || -z "${OUTLOOK_CLIENT_ID}" || -z "${OUTLOOK_CLIENT_SECRET}" || -z "${OUTLOOK_SENDER}" ]]; then
+  echo "Tenant ID, Client ID, Client secret y correo remitente son obligatorios."
+  unset OUTLOOK_CLIENT_SECRET
+  exit 1
+fi
+if [[ ! "${OUTLOOK_SENDER}" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]]; then
+  echo "El correo remitente no es válido."
   unset OUTLOOK_CLIENT_SECRET
   exit 1
 fi
@@ -56,6 +62,7 @@ TRUST_PROXY=true
 OUTLOOK_TENANT_ID=${OUTLOOK_TENANT_ID}
 OUTLOOK_CLIENT_ID=${OUTLOOK_CLIENT_ID}
 OUTLOOK_CLIENT_SECRET=${OUTLOOK_CLIENT_SECRET}
+OUTLOOK_SENDER=${OUTLOOK_SENDER}
 OUTLOOK_TIMEOUT=20
 EOF
 chown root:www-data "${ENV_FILE}"
